@@ -1,0 +1,38 @@
+I want my management software to handle database connections and initialization with intelligent problem detection and resolution:
+
+1. **When the database connection fails:**
+   - Detect and display the exact reason for the failure (e.g., wrong host, invalid username/password, database not found, or connection timeout).
+   - If possible, automatically attempt a fix:
+     - If the database does not exist, create it automatically (if permissions allow).
+     - If the connection parameters are invalid, prompt the admin to re-enter them.
+   - Show the "Database Setup" page where the admin can enter or correct connection details:
+     - Host
+     - Port
+     - Username
+     - Password
+     - Database name
+   - Keep all menus and the main UI hidden until the connection is successful.
+
+2. **When the database connection succeeds:**
+   - Hide the "Database Setup" page permanently for this session.
+   - Automatically run migrations or create required database tables.
+
+3. **User Table Initialization:**
+   - When the `users` table is created for the first time, insert a default admin account:
+     - username: `admin`
+     - password: `admin123` (hashed if possible).
+
+4. **Database Configuration Persistence:**
+   - Store database connection settings in a config file (e.g., `db_config.json` or `.env`) inside the project.
+   - Ensure these settings are reloaded automatically on application startup.
+   - Provide a way in the application settings for a senior admin user to update these database connection details later.
+
+5. **Problem-Solving Behavior:**
+   - Do not just freeze the page if the connection fails.
+   - Actively guide the admin with possible solutions (e.g., "Database not found, do you want me to create it?" or "Invalid credentials, please re-enter.").
+   - Ensure the app can retry until the connection is successful.
+
+6. **Requirements:**
+   - Provide clear error messages and possible solutions when connection fails.
+   - Save valid connection settings automatically after success.
+   - Provide a sample implementation in JavaScript (vanilla JS or React preferred) with a web-based UI.

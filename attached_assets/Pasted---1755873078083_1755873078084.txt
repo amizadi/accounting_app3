@@ -1,0 +1,113 @@
+"""
+دستورالعمل توسعه نرم‌افزار حسابداری جامع
+
+هدف: تبدیل نرم‌افزار حسابداری فعلی به یک سیستم جامع با ماژول‌های کامل
+
+ویژگی‌های اصلی مورد نیاز:
+
+1. ماژول پرسنل و حقوق و دستمزد:
+   - تعریف پرسنل با اطلاعات کامل (کد پرسنلی، نام، سمت، تاریخ استخدام، etc.)
+   - سیستم حضور و غیاب با ثبت ساعت ورود و خروج
+   - محاسبه خودکار حقوق بر اساس ساعات کار، اضافه کاری، کسورات
+   - امکان تعریف حکم های پرسنلی (تغییرات حقوق، پست سازمانی، etc.)
+   - محاسبات حقوق بر اساس تاریخ اجرای حکم
+
+2. ماژول انبار:
+   - تعریف کالاها با ویژگی‌های کامل (کد کالا، نام، واحد اندازه‌گیری، etc.)
+   - اتصال هر کالا به حساب مربوطه در کدینگ حسابداری
+   - سیستم جستجوی هوشمند کدینگ (Auto-complete)
+
+3. سیستم اسناد پیشرفته:
+   - ثبت اسناد حسابداری با پیشنهاد خودکار کدینگ
+   - امکان گروه‌بندی اسناد در سند روزانه
+   - سه وضعیت برای اسناد:
+     * سند یادداشت (غیرقابل گزارش‌گیری مگر با انتخاب کاربر)
+     * سند موقت (قابل ویرایش، قابل گزارش‌گیری)
+     * سند دائم (غیرقابل ویرایش به جز توسط کاربر ارشد)
+   - فیلترهای پیشرفته برای مشاهده اسناد
+
+4. ویژگی‌های عمومی:
+   - منوها و رابط کاربری کاملاً فارسی
+   - سیستم گزارش‌گیری پیشرفته با فیلترهای مختلف
+
+الزامات فنی:
+- استفاده از Flask برای backend
+- استفاده از SQLAlchemy برای مدیریت پایگاه داده
+- طراحی ریسپانسیو با Bootstrap
+- استفاده از jQuery/AJAX برای تعاملات بدون reload صفحه
+- پیاده سازی جستجوی هوشمند (Auto-complete) برای کدینگ حسابداری
+
+ساختار پیشنهادی دیتابیس:
+
+1. جدول پرسنل (employees):
+   - id, code, first_name, last_name, position, hire_date, base_salary, status
+
+2. جدول حضور و غیاب (attendance):
+   - id, employee_id, date, time_in, time_out, hours_worked, overtime
+
+3. جدول حکم های پرسنلی (employee_decrees):
+   - id, employee_id, decree_type, effective_date, previous_data, new_data, description
+
+4. جدول کالاها (products):
+   - id, code, name, unit, inventory_account_id, cost_account_id, revenue_account_id
+
+5. جدول اسناد (documents):
+   - id, document_number, document_date, document_type (note/temporary/permanent), status, total_debit, total_credit, description
+
+6. جدول سطرهای سند (document_items):
+   - id, document_id, account_id, debit, credit, description
+
+7. جدول حساب‌ها (accounts):
+   - id, code, name, parent_id, account_type, level, is_active
+
+اولویت‌های توسعه:
+1. تکمیل ماژول کدینگ حسابداری با سطوح مختلف
+2. توسعه سیستم احراز هویت و سطوح دسترسی
+3. ایجاد ماژول پرسنل و حضورغیاب
+4. توسعه سیستم انبار
+5. ایجاد سیستم اسناد پیشرفته با وضعیت‌های مختلف
+6. توسعه گزارش‌های تحلیلی
+
+توجه: تمامی منوها، labels و پیام‌ها باید به زبان فارسی باشد.
+"""
+
+# راهنمای نصب و اجرا در ریپلیت:
+"""
+1. ایجاد一个新的 Repl با Python
+2. Import کردن پروژه از GitHub
+3. نصب dependencies: pip install -r requirements.txt
+4. اجرای برنامه: python app.py
+"""
+
+# برای توسعه ماژول‌های جدید، می‌توانید از این الگو استفاده کنید:
+"""
+from flask import Flask, render_template, request, jsonify
+from flask_sqlalchemy import SQLAlchemy
+from datetime import datetime
+
+app = Flask(__name__)
+app.config['SQLALCHEMY_DATABASE_URI'] = 'sqlite:///database.db'
+db = SQLAlchemy(app)
+
+# مدل‌های دیتابیس را اینجا تعریف کنید
+
+@app.route('/')
+def index():
+    return render_template('index.html')
+
+# routes مربوط به ماژول پرسنل
+@app.route('/employees')
+def employees():
+    return render_template('employees.html')
+
+@app.route('/api/employees', methods=['GET', 'POST'])
+def api_employees():
+    if request.method == 'GET':
+        # بازگرداندن لیست پرسنل
+        pass
+    elif request.method == 'POST':
+        # ایجاد پرسنل جدید
+        pass
+
+# routes های دیگر برای ماژول‌های مختلف
+"""

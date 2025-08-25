@@ -1,0 +1,266 @@
+"""
+دستورالعمل توسعه ماژول حقوق و دستمزد برای نرم‌افزار حسابداری
+
+هدف: پیاده‌سازی سیستم محاسبه حقوق و دستمزد با قابلیت ذخیره در دیتابیس
+
+ویژگی‌های اصلی:
+- محاسبه دقیق کارکرد پرسنل بر اساس ساعات کار
+- محاسبه مرخصی‌ها، اضافه کاری و کسری کار
+- ذخیره تمام اطلاعات در دیتابیس
+- پشتیبانی از انواع مختلف محاسبات بر اساس نوع کار
+
+ساختار دیتابیس پیشنهادی:
+
+1. جدول work_calculations (محاسبات کار):
+   - id (کلید اصلی)
+   - employee_id (کلید خارجی به پرسنل)
+   - month (ماه محاسبه)
+   - year (سال محاسبه)
+   - work_days (تعداد روزهای کاری)
+   - work_hours (تعداد ساعت‌های کاری)
+   - work_minutes (تعداد دقیقه‌های کاری)
+   - valid_work_minutes (دقیقه‌های معتبر کار)
+   - work_minutes_after_breaks (دقیقه کار پس از کسر استراحت)
+   - total_absence_minutes (مجموع دقیقه‌های غیبت)
+   - used_leave_minutes (دقیقه‌های مرخصی استفاده شده)
+   - unused_leave_minutes (دقیقه‌های مرخصی استفاده نشده)
+   - overwork_minutes (دقیقه‌های اضافه کاری)
+   - underwork_minutes (دقیقه‌های کسر کار)
+   - monthly_work_type (نوع کار ماهانه - 1 تا 12)
+   - created_at (تاریخ ایجاد)
+   - updated_at (تاریخ به‌روزرسانی)
+
+2. جدول monthly_work_standards (استانداردهای کاری ماهانه):
+   - id (کلید اصلی)
+   - month_number (شماره ماه: 1 تا 12)
+   - days_in_month (تعداد روزهای ماه)
+   - holidays (تعداد تعطیلات)
+   - standard_minutes (دقیقه‌های استاندارد کار)
+
+کد پایتون برای پیاده‌سازی:
+
+"""
+
+from flask import Blueprint, request, jsonify, render_template
+from flask_sqlalchemy import SQLAlchemy
+from datetime import datetime
+import math
+
+salary_bp = Blueprint('salary', __name__)
+
+# استانداردهای کاری برای هر ماه (مقادیر پیش‌فرض)
+MONTHLY_STANDARDS = {
+    1: {"days": 31, "holidays": 11, "standard_minutes": (31-11)*440},
+    2: {"days": 31, "holidays": 5, "standard_minutes": (31-5)*440},
+    3: {"days": 31, "holidays": 8, "standard_minutes": (31-8)*440},
+    4: {"days": 31, "holidays": 6, "standard_minutes": (31-6)*440},
+    5: {"days": 31, "holidays": 6, "standard_minutes": (31-6)*440},
+    6: {"days": 31, "holidays": 7, "standard_minutes": (31-7)*440},
+    7: {"days": 30, "holidays": 4, "standard_minutes": (30-4)*440},
+    8: {"days": 30, "holidays": 5, "standard_minutes": (30-5)*440},
+    9: {"days": 30, "holidays": 5, "standard_minutes": (30-5)*440},
+    10: {"days": 30, "holidays": 6, "standard_minutes": (30-6)*440},
+    11: {"days": 30, "holidays": 6, "standard_minutes": (30-6)*440},
+    12: {"days": 29, "holidays": 6, "standard_minutes": (29-6)*440}
+}
+
+@salary_bp.route('/salary/calculate', methods=['POST'])
+def calculate_salary():
+    try:
+        data = request.get_json()
+        
+        # دریافت داده‌ها از درخواست
+        employee_id = data.get('employee_id')
+        month = data.get('month')
+        year = data.get('year')
+        monthly_work_type = data.get('monthly_work_type', 1)
+        work_hours = data.get('work_hours', 0)
+        work_minutes = data.get('work_minutes', 0)
+        lunch_breaks = data.get('lunch_breaks', 0)
+        used_leave_day = data.get('used_leave_day', 0)
+        used_leave_hour = data.get('used_leave_hour', 0)
+        used_leave_min = data.get('used_leave_min', 0)
+        kind_of_work = data.get('kind_of_work', 1)  # 1 یا 2
+        
+        # محاسبه دقیقه‌های معتبر کار بر اساس نوع ماه
+        valid_work_minutes = MONTHLY_STANDARDS.get(monthly_work_type, {}).get('standard_minutes', 0)
+        
+        # محاسبه روزها، ساعت‌ها و دقیقه‌های کار
+        work_days = valid_work_minutes // 440
+        remaining_minutes = valid_work_minutes % 440
+        work_hours_calculated = remaining_minutes // 60
+        work_minutes_calculated = remaining_minutes % 60
+        
+        # محاسبه دقیقه کار پس از کسر استراحت و ناهار
+        work_minutes_after_breaks = (work_hours * 60) + work_minutes - (lunch_breaks * 60)
+        
+        # محاسبه مجموع مرخصی بر اساس نوع کار
+        if kind_of_work == 1:
+            total_absence_minutes = (used_leave_day * 540) + (used_leave_hour * 60) + used_leave_min
+        else:
+            total_absence_minutes = (used_leave_day * 440) + (used_leave_hour * 60) + used_leave_min
+        
+        # محاسبات اصلی کار
+        result = calculate_work(valid_work_minutes, work_minutes_after_breaks, total_absence_minutes)
+        
+        # تبدیل اعداد به فرمت خوانا
+        result_formatted = convert_to_readable_format(result)
+        
+        # ذخیره در دیتابیس
+        calculation = WorkCalculation(
+            employee_id=employee_id,
+            month=month,
+            year=year,
+            work_days=work_days,
+            work_hours=work_hours_calculated,
+            work_minutes=work_minutes_calculated,
+            valid_work_minutes=valid_work_minutes,
+            work_minutes_after_breaks=work_minutes_after_breaks,
+            total_absence_minutes=total_absence_minutes,
+            used_leave_minutes=result['used_leave_minutes'],
+            unused_leave_minutes=result['unused_leave_minutes'],
+            overwork_minutes=result['overwork_minutes'],
+            underwork_minutes=result['underwork_minutes'],
+            monthly_work_type=monthly_work_type
+        )
+        
+        db.session.add(calculation)
+        db.session.commit()
+        
+        return jsonify({
+            'success': True,
+            'data': result_formatted,
+            'calculation_id': calculation.id
+        })
+        
+    except Exception as e:
+        return jsonify({'success': False, 'error': str(e)})
+
+def calculate_work(valid_work_minutes, work_minutes_after_breaks, total_absence_minutes):
+    result = {
+        'used_leave_minutes': 0,
+        'unused_leave_minutes': 0,
+        'overwork_minutes': 0,
+        'underwork_minutes': 0
+    }
+    
+    if total_absence_minutes == 0:
+        if work_minutes_after_breaks == valid_work_minutes:
+            result['unused_leave_minutes'] = 880
+        elif work_minutes_after_breaks > valid_work_minutes:
+            result['unused_leave_minutes'] = 880
+            result['overwork_minutes'] = work_minutes_after_breaks - valid_work_minutes
+        else:
+            valid_work_minutes_adjusted = valid_work_minutes - 880
+            if work_minutes_after_breaks == valid_work_minutes_adjusted:
+                result['used_leave_minutes'] = 880
+            elif work_minutes_after_breaks > valid_work_minutes_adjusted:
+                result['used_leave_minutes'] = 880 - (work_minutes_after_breaks - valid_work_minutes_adjusted)
+                result['unused_leave_minutes'] = work_minutes_after_breaks - valid_work_minutes_adjusted
+            else:
+                result['used_leave_minutes'] = 880
+                result['underwork_minutes'] = valid_work_minutes_adjusted - work_minutes_after_breaks
+                
+    elif 0 < total_absence_minutes <= 880:
+        if work_minutes_after_breaks == valid_work_minutes:
+            result['used_leave_minutes'] = total_absence_minutes
+            result['unused_leave_minutes'] = 880 - total_absence_minutes
+            result['overwork_minutes'] = 880
+        elif work_minutes_after_breaks > valid_work_minutes:
+            result['used_leave_minutes'] = total_absence_minutes
+            result['unused_leave_minutes'] = 880 - total_absence_minutes
+            result['overwork_minutes'] = 880 + (work_minutes_after_breaks - valid_work_minutes)
+        else:
+            valid_work_minutes_adjusted = valid_work_minutes - 880
+            if work_minutes_after_breaks == valid_work_minutes_adjusted:
+                result['used_leave_minutes'] = total_absence_minutes
+                result['unused_leave_minutes'] = 880 - total_absence_minutes
+                result['overwork_minutes'] = valid_work_minutes_adjusted - work_minutes_after_breaks
+            elif work_minutes_after_breaks > valid_work_minutes_adjusted:
+                result['used_leave_minutes'] = total_absence_minutes
+                result['unused_leave_minutes'] = 880 - total_absence_minutes
+                result['overwork_minutes'] = work_minutes_after_breaks - valid_work_minutes_adjusted
+            else:
+                result['used_leave_minutes'] = total_absence_minutes
+                result['unused_leave_minutes'] = 880 - total_absence_minutes
+                result['underwork_minutes'] = valid_work_minutes_adjusted - work_minutes_after_breaks
+                
+    else:  # total_absence_minutes > 880
+        valid_work_minutes_adjusted = valid_work_minutes - 880
+        if work_minutes_after_breaks == valid_work_minutes_adjusted:
+            result['used_leave_minutes'] = 880
+        elif work_minutes_after_breaks < valid_work_minutes_adjusted:
+            result['used_leave_minutes'] = 880
+            result['underwork_minutes'] = valid_work_minutes_adjusted - work_minutes_after_breaks
+        else:
+            result['used_leave_minutes'] = 880
+            result['overwork_minutes'] = work_minutes_after_breaks - valid_work_minutes_adjusted
+    
+    return result
+
+def convert_to_readable_format(result):
+    formatted = {}
+    
+    for key, value in result.items():
+        if isinstance(value, (int, float)):
+            hours = value // 60
+            minutes = value % 60
+            formatted[key] = f"{int(hours)} ساعت و {int(minutes)} دقیقه"
+        else:
+            formatted[key] = value
+    
+    return formatted
+
+# مدل دیتابیس برای محاسبات کار
+class WorkCalculation(db.Model):
+    __tablename__ = 'work_calculations'
+    
+    id = db.Column(db.Integer, primary_key=True)
+    employee_id = db.Column(db.Integer, db.ForeignKey('employees.id'), nullable=False)
+    month = db.Column(db.Integer, nullable=False)
+    year = db.Column(db.Integer, nullable=False)
+    work_days = db.Column(db.Integer, default=0)
+    work_hours = db.Column(db.Integer, default=0)
+    work_minutes = db.Column(db.Integer, default=0)
+    valid_work_minutes = db.Column(db.Integer, default=0)
+    work_minutes_after_breaks = db.Column(db.Integer, default=0)
+    total_absence_minutes = db.Column(db.Integer, default=0)
+    used_leave_minutes = db.Column(db.Integer, default=0)
+    unused_leave_minutes = db.Column(db.Integer, default=0)
+    overwork_minutes = db.Column(db.Integer, default=0)
+    underwork_minutes = db.Column(db.Integer, default=0)
+    monthly_work_type = db.Column(db.Integer, default=1)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    
+    def to_dict(self):
+        return {
+            'id': self.id,
+            'employee_id': self.employee_id,
+            'month': self.month,
+            'year': self.year,
+            'work_days': self.work_days,
+            'work_hours': self.work_hours,
+            'work_minutes': self.work_minutes,
+            'valid_work_minutes': self.valid_work_minutes,
+            'work_minutes_after_breaks': self.work_minutes_after_breaks,
+            'total_absence_minutes': self.total_absence_minutes,
+            'used_leave_minutes': self.used_leave_minutes,
+            'unused_leave_minutes': self.unused_leave_minutes,
+            'overwork_minutes': self.overwork_minutes,
+            'underwork_minutes': self.underwork_minutes,
+            'monthly_work_type': self.monthly_work_type,
+            'created_at': self.created_at.isoformat(),
+            'updated_at': self.updated_at.isoformat()
+        }
+
+# مسیر برای دریافت تاریخچه محاسبات
+@salary_bp.route('/salary/history/<int:employee_id>', methods=['GET'])
+def get_salary_history(employee_id):
+    calculations = WorkCalculation.query.filter_by(employee_id=employee_id).order_by(WorkCalculation.year.desc(), WorkCalculation.month.desc()).all()
+    return jsonify([calc.to_dict() for calc in calculations])
+
+# مسیر برای رابط کاربری
+@salary_bp.route('/salary/calculator')
+def salary_calculator():
+    return render_template('salary_calculator.html')

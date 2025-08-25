@@ -1,0 +1,10 @@
+
+{
+  "type": "postgresql",
+  "host": "db.bgupcpjylsdaxiahxznb.supabase.co",
+  "port": 5432,
+  "database": "postgres",
+  "username": "postgres",
+  "password": "",
+  "connection_string": ""
+}

@@ -1,0 +1,40 @@
+پروژه من الان با InMemoryDB کار می‌کنه ولی می‌خوام کاملاً به SQLAlchemy و دیتابیس Supabase منتقل بشه. 
+لطفاً کل کد پروژه رو بازنویسی کن با شرایط زیر:
+
+1. به جای InMemoryDB از SQLAlchemy استفاده کن و همه مدل‌ها (User, Account, Sale, Purchase, PayrollEntry, Employee, Attendance, EmployeeDecree, Document, WorkCalculation و ...) رو به شکل کلاس‌های SQLAlchemy با Base = declarative_base() تعریف کن.
+   - هر مدل باید __tablename__ داشته باشه.
+   - فیلدهای کلیدی (id) باید primary_key باشن و auto increment بشن.
+   - فیلدهای تاریخ مثل created_at و updated_at باید پیش‌فرض datetime.utcnow داشته باشن.
+   - رابطه‌ها (relationship) رو هم برای کلیدهای خارجی تنظیم کن.
+
+2. در فایل database.py:
+   - اتصال به Supabase رو با sqlalchemy بنویس.
+   - مثال: 
+     DATABASE_URL = "postgresql+psycopg2://postgres:<PASSWORD>@db.bgupcpjylsdaxiahxznb.supabase.co:5432/postgres"
+   - engine, SessionLocal و Base = declarative_base() تعریف بشن.
+   - تابعی داشته باشیم که Base.metadata.create_all(bind=engine) رو صدا بزنه.
+
+3. در main.py:
+   - FastAPI راه‌اندازی بشه.
+   - در استارتاپ برنامه تمام جداول ایجاد بشن.
+   - روت‌ها مثل قبل وصل بشن (auth, users, sales, purchases, payroll, reports و ...).
+   - تابعی برای ایجاد کاربر پیش‌فرض admin ساخته بشه (username="admin", password="admin123").
+     - اگر از قبل وجود نداشت ساخته بشه.
+     - پسورد باید با get_password_hash هش بشه.
+
+4. منطق نمایش فرم‌ها:
+   - اگر نرم‌افزار به دیتابیس وصل نبود، فقط فرم دریافت اطلاعات سرور (connection form) نمایش داده بشه.
+   - بعد از اینکه اطلاعات وارد شد و اتصال موفقیت‌آمیز بود، پیام بده: "اتصال با موفقیت انجام شد" و بعد فرم ورود کاربر (username/password) نمایش داده بشه.
+   - اگر کاربر درست لاگین کرد، فرم ورود هم مخفی بشه.
+   - بعد از ورود موفق، داشبورد اصلی و ماژول‌ها (حسابداری، حقوق و دستمزد، فروش، خرید و ...) نمایش داده بشن.
+   - بالای صفحه اصلی نرم‌افزار باید اطلاعات زیر نمایش داده بشه:
+     - نام کاربر لاگین کرده
+     - ساعت جاری سیستم (Real-time clock)
+     - نام هاست دیتابیس متصل‌شده
+
+5. فانکشن‌های قدیمی که از InMemoryDB استفاده می‌کردن (مثل create_user, get_user_by_username, get_user_by_id, create_work_calculation و ...) باید بازنویسی بشن تا از SessionLocal (SQLAlchemy session) استفاده کنن.
+
+6. بعد از تغییرات، وقتی سرور رو ران می‌کنم:
+   - همه تیبل‌ها باید توی دیتابیس Supabase ساخته بشن.
+   - کاربر admin به صورت پیش‌فرض ایجاد بشه.
+   - منطق فرم اتصال و ورود دقیقاً مطابق توضیحات بالا کار کنه.
